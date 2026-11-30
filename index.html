@@ -204,12 +204,13 @@ const CORR = { x0: -62.8, x1: 71.8, z0: 7.6, z1: 13.4, h: 5 };
 const SOUTH = { z0: 13.4, z1: 30.6, h: 5 };
 // (room names and colors from the .blend: SET A/B/C, MAIN HALLWAY, CONTROL ROOM, RATINGS ROOM, NEWS ROOM SET, INTERVEW ROOM 1 & 2, INTERVEW HALLWAY)
 const NEWS = { x0: 8.9, x1: 22.4, door: 15.6 }, RATE = { x0: 22.4, x1: 40.4, door: 31.4 }, CTRL = { x0: 49.3, x1: 71.8, z1: 30.6, door: 60.5 };
+const LOBBY = { x0: 72.2, x1: 88, z0: 0, z1: 21, h: 6 };   // the front lobby with the security desk
 const IHALL = { x0: -31.4, x1: -26.9 };   // the interview hallway, running off the main hallway
 const IROOMS = [   // interview room 1 (back) and 2 (front), with their doors on the interview hallway
   { x0: -26.9, x1: -18.4, z0: 22.9, z1: 30.6, name: 'INTERVIEW 1' },
   { x0: -26.9, x1: -18.4, z0: 13.4, z1: 21, name: 'INTERVIEW 2' },
 ].map(r => Object.assign(r, { cz: (r.z0 + r.z1) / 2 }));
-const STAGE_H = 12, CW = 9;   // stage room height, catwalk height
+const STAGE_H = 14, CW = 9;   // stage room height, catwalk height
 const STAGES = [
   { id: 'A', cx: 49.3, theme: 'Forest', base0: 1, color: '#1f3d22', props: ['tree', 'bush', 'log', 'rock', 'eyes', 'ufo'] },
   { id: 'B', cx: 4.5, theme: 'Lake', base0: 2, color: '#1f3550', props: ['reeds', 'dock', 'boat', 'rock', 'seaweed', 'coral', 'chest', 'ufo'] },
@@ -221,7 +222,11 @@ const STAGES = [
 }));
 // where each stage room's west wall surface really is (the room next door's wall sticks in a bit)
 for (const st of STAGES) st.wx = Math.max(st.room.x0, ...STAGES.filter(o => o !== st && Math.abs(o.room.x1 - st.room.x0) < 1).map(o => o.room.x1 + 0.4));
-const PLAT = 0.6;   // every set stands on a raised stage deck this high
+const PLAT = 0.6;
+// Stage A comes with the building. The others you buy at their security doors.
+STAGES[0].price = 0; STAGES[1].price = 3000; STAGES[2].price = 5000;
+for (const st of STAGES) st.owned = st.price === 0;
+let keycard = false;   // every set stands on a raised stage deck this high
 const GEAR = ['tripod', 'fog', 'flood', 'speaker', 'evidence', 'boots'];
 const SET = STAGES[0];
 const WALLS = [];        // boxes nobody walks through {x0,x1,z0,z1, y0?,y1?} (y range: only blocks at those heights)
@@ -265,7 +270,20 @@ function doorSign(text, x, z, facing, color) {
   // corridor
   wallX(CORR.x0, CORR.x1, CORR.z0, STAGE_H, STAGES.map(st => [st.cx - 4, st.cx + 4]), [wallMat, wallMat, wallMat, wallMat, wallMat, roomWallMat]);   // the stage rooms' front wall, with their big doors
   wallX(CORR.x0, CORR.x1, CORR.z1, CORR.h, [[NEWS.door - 3, NEWS.door + 3], [RATE.door - 3, RATE.door + 3], [CTRL.door - 3, CTRL.door + 3], [IHALL.x0 + 0.2, IHALL.x1 - 0.2]], wallMat);
-  wall(CORR.x0 - 0.4, CORR.x0, CORR.z0, CORR.z1, CORR.h); wall(CORR.x1, CORR.x1 + 0.4, CORR.z0, CORR.z1, CORR.h);
+  wall(CORR.x0 - 0.4, CORR.x0, CORR.z0, CORR.z1, CORR.h);
+  // the lobby: the hallway opens into it
+  { const L = LOBBY;
+    const lf = studio(new THREE.Mesh(new THREE.PlaneGeometry(L.x1 - L.x0 + 1.2, L.z1 - L.z0), new THREE.MeshLambertMaterial({ map: (() => { const t = canvasTex(256, 256, (c, w, h) => {
+      c.fillStyle = '#d8d2c4'; c.fillRect(0, 0, w, h); c.fillStyle = '#bfb6a4'; c.fillRect(0, 0, w / 2, h / 2); c.fillRect(w / 2, h / 2, w / 2, h / 2);
+      for (let i = 0; i < 400; i++) { c.fillStyle = 'rgba(0,0,0,0.04)'; c.fillRect(rand(0, w), rand(0, h), 2, 2); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8, 10); return t; })() })), 'floor');
+    lf.rotation.x = -Math.PI / 2; lf.position.set((L.x0 + L.x1) / 2 - 0.4, 0.004, (L.z0 + L.z1) / 2); lf.receiveShadow = true; scene.add(lf);
+    wall(L.x0 - 0.4, L.x1 + 0.4, L.z0 - 0.4, L.z0, L.h);
+    wall(L.x0 - 0.4, L.x1 + 0.4, L.z1, L.z1 + 0.4, L.h);
+    wall(L.x1, L.x1 + 0.4, L.z0, L.z1, L.h);
+    wall(CORR.x1, CORR.x1 + 0.4, CORR.z0, CORR.z1, L.h - CORR.h, wallMat, CORR.h);   // over the opening
+    wall(CTRL.x1, CTRL.x1 + 0.4, SOUTH.z0, L.z1, L.h - SOUTH.h, wallMat, SOUTH.h);
+    ceiling(L.x0 - 0.4, L.x1, L.z0, L.z1, L.h);
+  }
   ceiling(CORR.x0, CORR.x1, CORR.z0, CORR.z1, CORR.h);
   // the stage rooms
   for (const st of STAGES) {
@@ -294,6 +312,7 @@ function doorSign(text, x, z, facing, color) {
   doorSign('RATINGS ROOM', RATE.door, CORR.z1 - 0.25, Math.PI, '#5a7d1a');
   doorSign('CONTROL ROOM', CTRL.door, CORR.z1 - 0.25, Math.PI, '#1d3557');
   doorSign('INTERVIEWS', (IHALL.x0 + IHALL.x1) / 2, CORR.z1 - 0.25, Math.PI, '#2b2116');
+  { const ls = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.8), new THREE.MeshBasicMaterial({ map: labelTex('LOBBY · SECURITY', '#1d3557', '#f4ecd8', 512, 90, 'bold 50px Arial') })); ls.position.set(CORR.x1 - 0.05, 4.45, (CORR.z0 + CORR.z1) / 2); ls.rotation.y = -Math.PI / 2; scene.add(ls); }
   for (const r of IROOMS) {
     const sgn = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), new THREE.MeshBasicMaterial({ map: labelTex(r.name, '#2b2116', '#f4ecd8', 512, 96, 'bold 56px Arial') }));
     sgn.rotation.y = -Math.PI / 2; sgn.position.set(IHALL.x1 - 0.25, 3.6, r.cz); scene.add(sgn);
@@ -381,6 +400,88 @@ for (const st of STAGES) {
   for (let x = inX0 + 6; x < inX1; x += 6) support(x, inZ0);
   for (let z = inZ0 + 6; z <= stairTop + 0.01; z += 6) support(inX1, z);
 }
+// ---------- security doors: big sliding steel doors on every stage, opened with your keycard ----------
+function doorTex(st) {
+  return canvasTex(1024, 410, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#6d737b'); g.addColorStop(0.5, '#8a9098'); g.addColorStop(1, '#6d737b'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    for (let y = 30; y < h - 60; y += 46) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(0, y, w, 3); c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(0, y + 3, w, 2); }
+    for (let x = -h; x < w; x += 40) { c.fillStyle = '#e8c22a'; c.beginPath(); c.moveTo(x, h); c.lineTo(x + 20, h); c.lineTo(x + 60, h - 50); c.lineTo(x + 40, h - 50); c.fill(); }
+    c.fillStyle = '#111'; c.fillRect(0, h - 52, w, 4);
+    c.fillStyle = '#1a1a1a'; c.font = 'bold 96px Arial Black, Arial'; c.textAlign = 'center'; c.fillText('STAGE ' + st.id, w / 2, 130);
+    c.fillStyle = '#b71c1c'; c.fillRect(160, 170, w - 320, 50); c.fillStyle = '#fff'; c.font = 'bold 34px Arial'; c.fillText('AUTHORIZED PERSONNEL ONLY', w / 2, 207);
+    c.fillStyle = '#1a1a1a'; c.font = 'bold 26px Arial'; c.fillText('KEYCARD REQUIRED · NO MONSTERS WITHOUT A PERMIT', w / 2, 270);
+    c.fillStyle = '#222'; c.fillRect(w / 2 - 3, 0, 6, h);
+  });
+}
+function drawDoorSign(st) {
+  const d = st.door, c = d.signCanvas.getContext('2d'), w = 256, h = 96;
+  c.fillStyle = st.owned ? '#10301a' : '#3a1010'; c.fillRect(0, 0, w, h);
+  c.fillStyle = st.owned ? '#5f5' : '#f66'; c.font = 'bold 28px Arial'; c.textAlign = 'center';
+  c.fillText(st.owned ? 'STAGE ' + st.id + ' · ' + st.theme.toUpperCase() : 'STAGE ' + st.id + ' · LOCKED', w / 2, 38);
+  c.fillStyle = '#fff'; c.font = 'bold 22px Arial'; c.fillText(st.owned ? 'swipe keycard' : 'unlock for $' + st.price.toLocaleString(), w / 2, 76);
+  d.signTex.needsUpdate = true;
+}
+for (const st of STAGES) {
+  const z = CORR.z0 + 0.33, dtex = doorTex(st);
+  const d = st.door = { open: 0, target: 0, t: 0, leaves: [] };
+  for (const sgn of [-1, 1]) {
+    const half = dtex.clone(); half.needsUpdate = true; half.repeat.set(0.5, 1); half.offset.set(sgn < 0 ? 0 : 0.5, 0);
+    const steel = new THREE.MeshStandardMaterial({ map: half, metalness: 0.5, roughness: 0.5 });
+    const leaf = studio(new THREE.Mesh(new THREE.BoxGeometry(4.05, 3.2, 0.18), [M(0x555a60), M(0x555a60), M(0x555a60), M(0x555a60), steel, M(0x555a60)]), 'wall');
+    leaf.position.set(st.cx + sgn * 2, 1.6, z); leaf.castShadow = true; scene.add(leaf); d.leaves.push({ m: leaf, sgn });
+  }
+  // a yellow and black frame round the opening, a warning light on top
+  for (const [x, y, w2, h2] of [[st.cx - 4.15, 1.65, 0.3, 3.3], [st.cx + 4.15, 1.65, 0.3, 3.3], [st.cx, 3.35, 8.6, 0.3]]) {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, 0.12), M(0xe8c22a)); f.position.set(x, y, CORR.z0 + 0.26); scene.add(f);
+  }
+  d.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshBasicMaterial({ color: 0x552200 })); d.beacon.position.set(st.cx, 3.7, CORR.z0 + 0.3); scene.add(d.beacon);
+  // the keycard reader in the hallway, an exit button inside
+  d.reader = V3(st.cx + 4.75, 1.35, CORR.z0 + 0.3);
+  const rd = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.08), M(0x222222)); rd.position.copy(d.reader); scene.add(rd);
+  d.led = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.08), new THREE.MeshBasicMaterial({ color: 0xff2222 })); d.led.position.copy(d.reader).add(V3(0, 0.08, 0.045)); scene.add(d.led);
+  d.signCanvas = document.createElement('canvas'); d.signCanvas.width = 256; d.signCanvas.height = 96;
+  d.signTex = new THREE.CanvasTexture(d.signCanvas); d.signTex.encoding = THREE.sRGBEncoding;
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.41), new THREE.MeshBasicMaterial({ map: d.signTex })); sg.position.copy(d.reader).add(V3(0, 0.55, 0.01)); scene.add(sg);
+  drawDoorSign(st);
+  d.exit = V3(st.cx - 4.75, 1.35, CORR.z0 - 0.3);
+  const ex = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.08), M(0x2a8a3a)); ex.position.copy(d.exit); scene.add(ex);
+  const exl = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.16), new THREE.MeshBasicMaterial({ map: labelTex('EXIT', '#2a8a3a', '#fff', 128, 40, 'bold 30px Arial') })); exl.rotation.y = Math.PI; exl.position.copy(d.exit).add(V3(0, 0.25, -0.05)); scene.add(exl);
+  d.wall = { x0: st.cx - 4, x1: st.cx + 4, z0: CORR.z0 - 0.2, z1: CORR.z0 + 0.45, y0: 0, y1: 3.2, door: d };
+  WALLS.push(d.wall);
+}
+function openDoor(st, fromNet) {
+  const d = st.door;
+  if (d.target === 0) { tone('square', 880, 880, 0.08, 0.15); tone('square', 1320, 1320, 0.1, 0.15, 0.1); noiseSfx(1.2, 0.15, 300); }
+  d.target = 1; d.t = 0;
+  if (!fromNet) netSend({ type: 'door', stage: STAGES.indexOf(st) });
+}
+function swipeCard(st) {
+  if (!st.owned) {
+    if (money < st.price) { sfx.bad(); toast('🔒 Stage ' + st.id + ' costs $' + st.price.toLocaleString() + ' to unlock. You have $' + money.toLocaleString() + '.', 3); return; }
+    money -= st.price; st.owned = true; updateMoney(); sfx.cash(); drawDoorSign(st);
+    netSend({ type: 'stage', stage: STAGES.indexOf(st) });
+    toast('🔓 Stage ' + st.id + ' (' + st.theme + ') is yours! Swipe your keycard to go in.', 3.5);
+    return;
+  }
+  if (!keycard) { sfx.bad(); toast('🪪 ACCESS DENIED. Pick up your keycard at the SECURITY desk in the lobby.', 3.5); tone('square', 200, 160, 0.3, 0.2); return; }
+  openDoor(st);
+}
+function updateDoors(dt) {
+  for (const st of STAGES) {
+    const d = st.door;
+    if (d.target === 1) {
+      d.t += dt;
+      const inWay = [player, ...remotes.values()].some(o => Math.abs(o.pos.x - st.cx) < 4.6 && o.pos.z > CORR.z0 - 1.4 && o.pos.z < CORR.z0 + 1.4);
+      if (d.t > 6 && !inWay) { d.target = 0; noiseSfx(1.2, 0.12, 250); }
+    }
+    const was = d.open;
+    d.open += clamp(d.target - d.open, -dt * 0.6, dt * 0.6);
+    for (const l of d.leaves) l.m.position.x = st.cx + l.sgn * (2 + 3.9 * d.open);
+    const moving = Math.abs(d.open - was) > 1e-4;
+    d.beacon.material.color.setHex(moving && Math.sin(game.time * 14) > 0 ? 0xff8a00 : 0x552200);
+    d.led.material.color.setHex(d.open > 0.7 ? 0x22ff44 : st.owned ? 0xffaa22 : 0xff2222);
+  }
+}
 // the highest thing you can stand on at (x, z), if you're at height y (you can step up ~0.75 m)
 function floorAt(x, z, y) {
   let best = groundY(x, z);
@@ -396,7 +497,7 @@ function floorAt(x, z, y) {
 // Each room has work lights. The set lights (sun + sky) you switch between Day / Dusk / Night; they shine on the set you're at.
 scene.add(new THREE.AmbientLight(0xffffff, 0.14));
 const workLights = [], bulbs = [];
-for (const [x, y, z, d] of [...STAGES.map(st => [st.cx, 11, -11, 34]), [-40, 4.6, 10.5, 26], [4.5, 4.6, 10.5, 26], [49, 4.6, 10.5, 26], [NEWS.door, 4.6, 22, 16], [RATE.door, 4.6, 22, 20], [CTRL.door, 4.6, 22, 20], [(IHALL.x0 + IHALL.x1) / 2, 4.6, 22, 12], ...IROOMS.map(r => [-22.6, 4.6, r.cz, 12])]) {
+for (const [x, y, z, d] of [...STAGES.map(st => [st.cx, 13, -11, 38]), [80, 5.6, 6, 22], [80, 5.6, 15, 22], [-40, 4.6, 10.5, 26], [4.5, 4.6, 10.5, 26], [49, 4.6, 10.5, 26], [NEWS.door, 4.6, 22, 16], [RATE.door, 4.6, 22, 20], [CTRL.door, 4.6, 22, 20], [(IHALL.x0 + IHALL.x1) / 2, 4.6, 22, 12], ...IROOMS.map(r => [-22.6, 4.6, r.cz, 12])]) {
   const l = new THREE.PointLight(0xfff0d8, 0.9, d, 1.4); l.position.set(x, y - 0.6, z); scene.add(l); workLights.push(l);
   const bulb = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.4), new THREE.MeshBasicMaterial({ color: 0xfff6e0 })); bulb.position.set(x, y - 0.1, z); scene.add(bulb); bulbs.push(bulb);
 }
@@ -433,6 +534,8 @@ let studioCamBox = null;   // swapped for the cinema camera model once it loads
 const STUDIO = { desk: V3(14.4, 0, 24), chair: V3(12.4, 0, 24), screen: V3(NEWS.x0 + 0.45, 2.5, 25.3), cam: V3(18.4, 1.9, 23.6) };
 let studioScreen;
 const tvScreens = [], boxFurniture = [];
+const KEYCARD_SPOT = V3(84.5, 1.2, 4.6);
+let keycardMesh = null;
 const RATE_DESKS = [[26.5, 17], [31, 17], [35.5, 17], [26.5, 21.5], [35.5, 21.5]];
 {
   for (const S of SEATS) {
@@ -508,7 +611,7 @@ function addRatings(viewers, monster) {
   ratings.history.push({ viewers, monster }); ratings.mine += viewers; ratings.shows++;
   let note = '';
   if (ratings.shows >= SHOWS_PER_WEEK) {
-    const won = ratings.mine > ratings.rival, bonus = 100 + ratings.week * 50;
+    const won = ratings.mine > ratings.rival, bonus = 1000 + ratings.week * 500;
     if (won) { money += bonus; updateMoney(); note = '<p style="font-size:20px">🏆 <b>You won week ' + ratings.week + '!</b> ' + ratings.mine.toLocaleString() + ' vs Action News 7\'s ' + ratings.rival.toLocaleString() + '. Barb gives you a <b>$' + bonus + '</b> bonus.</p>'; }
     else note = '<p style="font-size:20px">📉 <b>Action News 7 won week ' + ratings.week + '</b> (' + ratings.rival.toLocaleString() + ' vs your ' + ratings.mine.toLocaleString() + '). Barb is not happy.</p>';
     ratings.week++; ratings.shows = 0; ratings.mine = 0; ratings.rival = rivalForWeek(ratings.week);
@@ -719,6 +822,7 @@ function blocked(ax, ay, az, bx, by, bz) {
 }
 function pushOutOfWalls(p, r, y = 0) {
   for (const w of WALLS) {
+    if (w.door && w.door.open > 0.7) continue;   // an open security door
     if (y + 1.7 < (w.y0 || 0) || y > (w.y1 === undefined ? 3.5 : w.y1)) continue;   // (furniture without a height is ~3.5 m tall)
     if (w.gap && p.z > w.gap[0] && p.z < w.gap[1]) continue;     // a railing with an opening for a bridge
     if (w.gapX && p.x > w.gapX[0] && p.x < w.gapX[1]) continue;
@@ -963,7 +1067,7 @@ const MONSTER_SFX = {
 };
 
 const player = {
-  pos: V3((IHALL.x0 + IHALL.x1) / 2, 0, 11), heading: 0, speed: 0, suit: false, costume: null, monsters: {},
+  pos: V3(84.5, 0, 9.5), heading: 0, speed: 0, suit: false, costume: null, monsters: {},
   crouch: false, running: false, moving: false, moveDir: 0, bob: 0,
   emoting: null, emoteT: 0, mixer: null, actions: {}, current: null, obj: null, gary: null, stride: 0, foot: 0,
   init(gltf) {
@@ -1366,6 +1470,90 @@ function buildChest() {
   g.add(box, lid, coins);
   return g;
 }
+// ---------- prank props ----------
+function buildBanana() {
+  const g = new THREE.Group(), y = M(0xf2d23a), br = M(0x6b4a1e);
+  for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.2), y); const a = i / 4 * Math.PI * 2 + 0.3; f.position.set(Math.sin(a) * 0.1, 0.015, Math.cos(a) * 0.1); f.rotation.y = a; g.add(f); const t = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.022, 0.03), br); t.position.set(Math.sin(a) * 0.2, 0.016, Math.cos(a) * 0.2); t.rotation.y = a; g.add(t); }
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.08, 6), br); stem.position.y = 0.04; g.add(stem);
+  return g;
+}
+function buildWhoopee() {
+  const g = new THREE.Group(), body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10), new THREE.MeshPhongMaterial({ color: 0xe0507a, shininess: 60 }));
+  body.scale.y = 0.22; body.position.y = 0.05; g.add(body);
+  const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.12, 8), M(0xe0507a)); nz.rotation.x = Math.PI / 2; nz.position.set(0, 0.03, 0.27); g.add(nz);
+  return g;
+}
+function buildChicken() {
+  const g = new THREE.Group(), y = new THREE.MeshPhongMaterial({ color: 0xf5d63a, shininess: 50 }), o = M(0xff8a1a);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), y); body.scale.set(0.8, 0.7, 1.3); body.position.y = 0.24; g.add(body);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.32, 8), y); neck.position.set(0, 0.42, 0.16); neck.rotation.x = 0.4; g.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), y); head.position.set(0, 0.58, 0.24); g.add(head);
+  const comb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.07, 0.1), M(0xd8202a)); comb.position.set(0, 0.66, 0.24); g.add(comb);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), o); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.57, 0.33); g.add(beak);
+  for (const x of [-0.05, 0.05]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 5), o); l.position.set(x, 0.07, 0); g.add(l); const e = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 4), M(0x111111)); e.position.set(x * 0.9, 0.6, 0.29); g.add(e); }
+  return g;
+}
+const cutoutTex = canvasTex(256, 512, (c, w, h) => {
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = '#2b3a55'; c.fillRect(70, 190, 116, 190);                     // jacket
+  c.fillStyle = '#f4f4f4'; c.beginPath(); c.moveTo(110, 190); c.lineTo(146, 190); c.lineTo(128, 250); c.fill();
+  c.fillStyle = '#b71c1c'; c.fillRect(124, 200, 9, 60);                       // tie
+  c.fillStyle = '#2b3a55'; c.save(); c.translate(186, 200); c.rotate(-0.9); c.fillRect(0, 0, 30, 110); c.restore();   // waving arm
+  c.fillStyle = '#e0b48a'; c.beginPath(); c.arc(250, 110, 18, 0, 7); c.fill();
+  c.fillStyle = '#2b3a55'; c.fillRect(60, 200, 26, 120);
+  c.fillStyle = '#333'; c.fillRect(78, 380, 40, 120); c.fillRect(138, 380, 40, 120);
+  c.fillStyle = '#e0b48a'; c.beginPath(); c.ellipse(128, 130, 46, 58, 0, 0, 7); c.fill();   // big head
+  c.fillStyle = '#5a3a20'; c.beginPath(); c.ellipse(128, 88, 48, 24, 0, Math.PI, 0); c.fill();
+  c.fillStyle = '#111'; c.beginPath(); c.arc(110, 125, 6, 0, 7); c.arc(146, 125, 6, 0, 7); c.fill();
+  c.strokeStyle = '#111'; c.lineWidth = 5; c.beginPath(); c.arc(128, 145, 26, 0.2, Math.PI - 0.2); c.stroke();   // huge grin
+  c.fillStyle = '#fff'; c.font = 'bold 26px Arial'; c.textAlign = 'center'; c.strokeStyle = '#111'; c.lineWidth = 4; c.strokeText('HI!', 210, 60); c.fillText('HI!', 210, 60);
+});
+function buildCutout() {
+  const g = new THREE.Group();
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.9), new THREE.MeshLambertMaterial({ map: cutoutTex, transparent: true, alphaTest: 0.5 })); front.position.set(0, 0.95, 0.01); g.add(front);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.9), new THREE.MeshLambertMaterial({ map: cutoutTex, transparent: true, alphaTest: 0.5, color: 0x8a6a40 })); back.rotation.y = Math.PI; back.position.y = 0.95; g.add(back);
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.8, 0.5), M(0x8a6a40)); leg.position.set(0, 0.4, -0.25); leg.rotation.x = 0.35; g.add(leg);
+  return g;
+}
+function buildAirhorn() {
+  const g = new THREE.Group(), can = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 12), M(0xd8202a)); can.position.y = 0.1; g.add(can);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.05, 10), M(0x222222)); top.position.y = 0.23; g.add(top);
+  const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.09, 0.22, 12, 1, true), new THREE.MeshLambertMaterial({ color: 0xeeeeee, side: THREE.DoubleSide })); horn.rotation.x = Math.PI / 2; horn.position.set(0, 0.25, 0.12); g.add(horn);
+  return g;
+}
+let prankNoiseT = 0, prankNoiseKind = '';
+function prankSound(k) {
+  if (k === 'fart') { tone('sawtooth', 95, 55, 0.7, 0.35); tone('square', 70, 45, 0.6, 0.2, 0.08); }
+  else if (k === 'horn') { tone('sawtooth', 440, 432, 1.3, 0.45); tone('sawtooth', 554, 548, 1.3, 0.35); tone('square', 330, 326, 1.3, 0.2); }
+  else if (k === 'squeak') tone('square', 900, 1500, 0.25, 0.18);
+  else if (k === 'slip') { tone('sine', 600, 120, 0.4, 0.25); }
+}
+// a prank went off at (x, y, z): everyone hears it, and any camera recording nearby gets ruined for a moment
+function applyPrank(m, fromNet) {
+  const p = V3(m.x, m.y, m.z);
+  prankSound(m.k);
+  popup(m.k === 'fart' ? '💨 PFFRRBBT!' : m.k === 'horn' ? '📯 HOOOONK!' : '🍌 WHOA!', p.clone().setY(p.y + 1.2), '#ffd23f');
+  const near = player.pos.distanceTo(p) < 40 || myCams.some(c => c.g.position.distanceTo(p) < 40);
+  if (near && m.k !== 'slip') { prankNoiseT = m.k === 'horn' ? 2 : 1.4; prankNoiseKind = m.k; }
+  if (m.k === 'horn' && player.suit && player.pos.distanceTo(p) < 18 && !player.air && !(player.flat > 0)) { player.vy = 7; player.air = true; player.peak = player.pos.y; camShake = 0.3; toast('😱 AAH! An air horn!', 1.5); }
+  if (!fromNet) netSend(Object.assign({ type: 'prank' }, m));
+}
+function blastHorn(it) { it.cool = 8; const p = it.g.position; applyPrank({ k: 'horn', x: p.x, y: p.y, z: p.z }); }
+function updatePranks(dt) {
+  if (prankNoiseT > 0) prankNoiseT -= dt;
+  for (const it of placed) {
+    if (it.cool > 0) it.cool -= dt;
+    if (it.packed || held === it || (it.kind !== 'banana' && it.kind !== 'whoopee')) continue;
+    const p = it.g.position, d = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
+    if (d > 0.5 || Math.abs(player.pos.y - p.y) > 0.6 || player.air || it.cool > 0) continue;
+    if (it.kind === 'banana' && player.speed > 0.8 && !(player.flat > 0)) {
+      it.cool = 2.5; player.flat = 1.6; camShake = 0.25; prankSound('slip');
+      popup('🍌 SLIP!', player.pos.clone().setY(player.pos.y + 1.6), '#ffd23f'); netSend({ type: 'prank', k: 'slip', x: p.x, y: p.y, z: p.z });
+      toast('🍌 Someone left a banana peel...', 1.5);
+    }
+    if (it.kind === 'whoopee') { it.cool = 3; applyPrank({ k: 'fart', x: p.x, y: p.y, z: p.z }); }
+  }
+}
 function buildMoonRock() {
   const g = new THREE.Group(), mat = new THREE.MeshPhongMaterial({ color: 0x8a8a8c, flatShading: true, shininess: 0 });
   const a = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8, 0), mat); a.scale.set(1.3, 0.7, 1); a.position.y = 0.4;
@@ -1571,15 +1759,15 @@ function industrialize() {
   for (const st of STAGES) {
     const r = Object.assign({}, st.room, { x0: st.wx }), W = r.x1 - r.x0, cxr = (r.x0 + r.x1) / 2;
     // columns along the side and back walls
-    for (const z of [-28.5, -22, -15.5, -9, -2.5, 5]) { beam(r.x0 + 0.2, 6, z, 0.4, 12, 0.4); beam(r.x1 - 0.2, 6, z, 0.4, 12, 0.4); }
-    for (let x = r.x0 + 6; x < r.x1 - 2; x += 7.5) beam(x, 6, r.z0 + 0.2, 0.4, 12, 0.4);
+    for (const z of [-28.5, -22, -15.5, -9, -2.5, 5]) { beam(r.x0 + 0.2, 7, z, 0.4, 14, 0.4); beam(r.x1 - 0.2, 7, z, 0.4, 14, 0.4); }
+    for (let x = r.x0 + 6; x < r.x1 - 2; x += 7.5) beam(x, 7, r.z0 + 0.2, 0.4, 14, 0.4);
     // roof trusses across the room: top chord, bottom chord, zig-zag web
     for (const z of [-28.5, -22, -15.5, -9, -2.5, 5]) {
-      beam(cxr, 11.7, z, W, 0.35, 0.3); beam(cxr, 10.3, z, W, 0.25, 0.25);
-      for (let x = r.x0 + 1; x < r.x1 - 1; x += 2.2) { const up = Math.round((x - r.x0) / 2.2) % 2 ? 1 : -1; beam(x + 1.1, 11, z, 0.12, 1.75, 0.12, 0, up * 0.9); }
+      beam(cxr, 13.7, z, W, 0.35, 0.3); beam(cxr, 12.3, z, W, 0.25, 0.25);
+      for (let x = r.x0 + 1; x < r.x1 - 1; x += 2.2) { const up = Math.round((x - r.x0) / 2.2) % 2 ? 1 : -1; beam(x + 1.1, 13, z, 0.12, 1.75, 0.12, 0, up * 0.9); }
     }
     // purlins running the length of the room
-    for (let x = r.x0 + 3; x < r.x1; x += 5) beam(x, 11.95, (r.z0 + r.z1) / 2, 0.2, 0.2, r.z1 - r.z0);
+    for (let x = r.x0 + 3; x < r.x1; x += 5) beam(x, 13.95, (r.z0 + r.z1) / 2, 0.2, 0.2, r.z1 - r.z0);
     // a band of steel at the bottom of the walls
     beam(r.x0 + 0.08, 0.15, (r.z0 + r.z1) / 2, 0.12, 0.3, r.z1 - r.z0); beam(r.x1 - 0.08, 0.15, (r.z0 + r.z1) / 2, 0.12, 0.3, r.z1 - r.z0);
     beam(cxr, 0.15, r.z0 + 0.08, W, 0.3, 0.12);
@@ -1597,10 +1785,10 @@ function industrialize() {
   const pipe = (x, y, z, len, axis, r, col) => pipes.push([x, y, z, len, axis, r, col]);
   for (const st of STAGES) {
     const r = Object.assign({}, st.room, { x0: st.wx }), L = r.z1 - r.z0, mz = (r.z0 + r.z1) / 2;
-    pipe(r.x0 + 0.5, 10.6, mz, L, 'z', 0.12, 0xb22222); pipe(r.x0 + 0.85, 10.9, mz, L, 'z', 0.18, 0x8a9096);
-    pipe(r.x1 - 0.5, 10.6, mz, L, 'z', 0.1, 0x8a9096); pipe(r.x1 - 0.8, 10.2, mz, L, 'z', 0.06, 0xd4a017);
-    pipe((r.x0 + r.x1) / 2, 10.8, r.z0 + 0.5, r.x1 - r.x0, 'x', 0.2, 0x8a9096);
-    for (const z of [-25, -7, 4.2]) pipe(r.x0 + 0.5, 5.3, z, 10.6, 'y', 0.12, 0xb22222);   // sprinkler drops
+    pipe(r.x0 + 0.5, 12.6, mz, L, 'z', 0.12, 0xb22222); pipe(r.x0 + 0.85, 12.9, mz, L, 'z', 0.18, 0x8a9096);
+    pipe(r.x1 - 0.5, 12.6, mz, L, 'z', 0.1, 0x8a9096); pipe(r.x1 - 0.8, 12.2, mz, L, 'z', 0.06, 0xd4a017);
+    pipe((r.x0 + r.x1) / 2, 12.8, r.z0 + 0.5, r.x1 - r.x0, 'x', 0.2, 0x8a9096);
+    for (const z of [-25, -7, 4.2]) pipe(r.x0 + 0.12, 7, z, 14, 'y', 0.1, 0xb22222);   // sprinkler drops
   }
   pipe((CORR.x0 + CORR.x1) / 2, 4.6, CORR.z0 + 0.4, CORR.x1 - CORR.x0, 'x', 0.12, 0x8a9096);
   pipe((CORR.x0 + CORR.x1) / 2, 4.75, CORR.z1 - 0.4, CORR.x1 - CORR.x0, 'x', 0.08, 0xb22222);
@@ -1609,7 +1797,7 @@ function industrialize() {
     // a bundle of pipes along each side wall, and conduit running up the walls
     for (const [dy, rr, col] of [[6.2, 0.16, 0x8a9096], [6.55, 0.09, 0x2f6fb0], [6.8, 0.07, 0xd4a017]]) { pipe(r.x0 + 0.35, dy, mz, L, 'z', rr, col); pipe(r.x1 - 0.35, dy, mz, L, 'z', rr, col); }
     for (const z of [-27, -19, -11, -4, 3]) { pipe(r.x0 + 0.3, 3.1, z + 0.6, 6.2, 'y', 0.05, 0x777c82); pipe(r.x1 - 0.3, 3.1, z - 0.6, 6.2, 'y', 0.05, 0x777c82); }
-    for (let x = r.x0 + 4; x < r.x1 - 3; x += 9) pipe(x, 6, r.z0 + 0.3, 12, 'y', 0.07, 0x777c82);
+    for (let x = r.x0 + 4; x < r.x1 - 3; x += 9) pipe(x, 7, r.z0 + 0.3, 14, 'y', 0.07, 0x777c82);
     pipe((r.x0 + r.x1) / 2, 7.4, r.z0 + 0.35, r.x1 - r.x0, 'x', 0.14, 0x2f6fb0);
     pipe((r.x0 + r.x1) / 2, 2.2, r.z0 + 0.3, r.x1 - r.x0, 'x', 0.06, 0x8a9096);
     // cables: sagging from the catwalk, snaking across the floor
@@ -1669,7 +1857,7 @@ function industrialize() {
     const r = Object.assign({}, st.room, { x0: st.wx });
     // big stenciled stage letter high on the back wall
     const big = new THREE.Mesh(new THREE.PlaneGeometry(9, 3.4), new THREE.MeshBasicMaterial({ map: canvasTex(512, 194, (c, w, h) => { c.fillStyle = '#d0d3d8'; c.fillRect(0, 0, w, h); c.fillStyle = '#2b2f36'; c.font = 'bold 150px Arial Black, Arial'; c.textAlign = 'center'; c.fillText('STAGE ' + st.id, w / 2, 160); }), transparent: false }));
-    big.position.set(st.cx, 10.4, r.z0 + 0.03); scene.add(big);
+    big.position.set(st.cx, 11.8, r.z0 + 0.03); scene.add(big);
     // west wall: signs, electrical boxes, extinguishers, lamps
     for (const [z, y] of [[-25.5, 3.2], [-18, 2.5], [-5, 3.0]]) { const [t, bg, fg] = SIGNS[si++ % SIGNS.length]; sign(t, bg, fg, r.x0 + 0.05, y, z, Math.PI / 2); }
     ebox(r.x0 + 0.12, 1.6, -21, Math.PI / 2); ebox(r.x0 + 0.12, 1.5, -10.5, Math.PI / 2, 0.6, 0.8);
@@ -1802,10 +1990,32 @@ function camTex(label, kind) {
     c.fillStyle = '#fff'; c.font = '12px monospace'; c.fillText('11-29 23:' + String(Math.floor(rand(10, 59))).padStart(2, '0') + ':04', 8, h - 10);
   });
 }
+const PROPAGANDA = [
+  ['TRUST', 'CHANNEL 5', 'We find the monsters so you don\'t have to'],
+  ['RATINGS', 'ARE LIFE', 'Beat Action News 7. Every. Week.', '#1d3557'],
+  ['NEVER SAY', '"COSTUME"', 'It is a SPECIMEN.'],
+  ['BARB IS', 'WATCHING', 'Look busy.', '#2b2116'],
+  ['HIDE THE', 'ZIPPER', 'Every frame. Every time.'],
+  ['BLURRY', 'IS BETTER', 'A blurry photo is worth 1,000 viewers', '#3a4a2a'],
+  ['THE TRUTH', 'IS WHAT WE FILM', 'Accuracy is a team effort'],
+  ['ACTION 7', 'LIES', 'Channel 5 only edits', '#1d3557'],
+  ['LOOSE LIPS', 'SINK SHIPS', 'Do not discuss the lake with the press', '#2b2116'],
+  ['A HAPPY', 'CREW', 'is a quiet crew'],
+];
 // posters and pictures for the walls
 function posterTex(kind) {
   return canvasTex(256, 352, (c, w, h) => {
     const T = (t, y, size, col, font = 'Arial Black, Arial') => { c.fillStyle = col; c.font = 'bold ' + size + 'px ' + font; c.textAlign = 'center'; c.fillText(t, w / 2, y); };
+    if (kind.startsWith('prop')) {   // company propaganda
+      const P = PROPAGANDA[+kind.slice(4) % PROPAGANDA.length];
+      c.fillStyle = P[3] || '#b71c1c'; c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(255,255,255,0.12)'; for (let i = 0; i < 16; i++) { c.beginPath(); c.moveTo(w / 2, 150); const a = i / 16 * Math.PI * 2; c.lineTo(w / 2 + Math.cos(a) * 400, 150 + Math.sin(a) * 400); c.lineTo(w / 2 + Math.cos(a + 0.12) * 400, 150 + Math.sin(a + 0.12) * 400); c.fill(); }
+      c.fillStyle = '#111'; c.beginPath(); c.arc(w / 2, 150, 58, 0, 7); c.fill(); c.fillStyle = '#f4ecd8'; c.beginPath(); c.arc(w / 2, 150, 50, 0, 7); c.fill();
+      T('5', 182, 86, '#b71c1c');
+      T(P[0], 46, 32, '#f4ecd8'); T(P[1], 252, 34, '#f4ecd8');
+      c.fillStyle = '#111'; c.fillRect(0, 280, w, 72); T(P[2], 318, P[2].length > 22 ? 14 : 17, '#f4ecd8', 'Arial'); T('— CHANNEL 5 MANAGEMENT', 340, 11, '#aaa', 'Arial');
+      return;
+    }
     if (kind === 'bigfoot') {
       c.fillStyle = '#f1e6c8'; c.fillRect(0, 0, w, h); T('HAVE YOU', 46, 36, '#7a1a1a'); T('SEEN HIM?', 86, 36, '#7a1a1a');
       c.fillStyle = '#3a2a1a'; c.beginPath(); c.ellipse(w / 2, 190, 34, 70, 0, 0, 7); c.fill(); c.beginPath(); c.arc(w / 2, 112, 22, 0, 7); c.fill();
@@ -1918,10 +2128,10 @@ function furnish(m) {
   };
   for (const b of bulbs) {
     b.visible = false;
-    const stage = b.position.y > 6;
-    hang(b.position.x, stage ? 10.2 : SOUTH.h, b.position.z, stage ? 1.3 : 0.75, stage ? 0 : Math.PI / 2);
+    const stage = b.position.y > 8;
+    hang(b.position.x, stage ? 12.2 : b.position.y + 0.5, b.position.z, stage ? 1.3 : 0.75, stage ? 0 : Math.PI / 2);
   }
-  for (const st of STAGES) for (const [dx, z] of [[-9, -21], [9, -21], [-9, -10], [9, -10], [-15, 1], [15, 1]]) hang(st.cx + dx, 10.2, z, 1.3);
+  for (const st of STAGES) for (const [dx, z] of [[-9, -21], [9, -21], [-9, -10], [9, -10], [-15, 1], [15, 1]]) hang(st.cx + dx, 12.2, z, 1.3);
   for (let x = CORR.x0 + 8; x < CORR.x1; x += 12) hang(x, CORR.h, (CORR.z0 + CORR.z1) / 2, 0.6, Math.PI / 2);
 
   // ---------- NEWS ROOM: the anchor desk, a proper chair, a skyline behind the anchor ----------
@@ -1971,6 +2181,58 @@ function furnish(m) {
     chairAt(21.2, 27.5, -Math.PI / 2);
     poster('employee', NEWS.x1 - 0.02, 2.4, 22.5, -Math.PI / 2, 0.8); clock(NEWS.x1 - 0.03, 3.9, 24.5, -Math.PI / 2);
     rug(STUDIO.desk.x - 0.4, STUDIO.desk.z, 4.2, 6.2, 0x1d2a44);
+  }
+
+  // ---------- LOBBY: the security desk (pick up your keycard), couches, trophies ----------
+  {
+    const L = LOBBY, dz = 4;
+    box2(84.5, 0.55, dz, 4.4, 1.1, 0.9, 0x2a2d33); box2(84.5, 1.13, dz + 0.1, 4.6, 0.06, 1.1, 0xb9b2a2); block(84.5, dz, 2.3, 0.55);
+    box2(84.5, 0.62, dz + 0.46, 4.2, 0.5, 0.02, 0x1d3557);
+    const lbl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.4), new THREE.MeshBasicMaterial({ map: labelTex('SECURITY', '#1d3557', '#ffd23f', 512, 86, 'bold 58px Arial') })); lbl.position.set(84.5, 0.62, dz + 0.48); scene.add(lbl);
+    for (const dx of [-1.2, 0, 1.2]) { const c = makeCCTV(m, 0.48, new THREE.MeshBasicMaterial({ map: camTex('CAM ' + Math.round(rand(1, 16)) + ' ' + pick(['STAGE A', 'STAGE B', 'STAGE C', 'HALLWAY', 'DOCK']), '') })); add(c.g, 84.5 + dx, 1.16, dz - 0.05, Math.PI); }
+    chairAt(84.5, dz - 1.2, 0);
+    // the keycard on its lanyard, waiting on the counter
+    keycardMesh = new THREE.Group();
+    const card = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.01, 0.14), new THREE.MeshBasicMaterial({ map: canvasTex(128, 80, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.fillStyle = '#b71c1c'; c.fillRect(0, 0, w, 22); c.fillStyle = '#fff'; c.font = 'bold 15px Arial'; c.fillText('CHANNEL 5', 8, 16); c.fillStyle = '#e0b48a'; c.fillRect(8, 30, 32, 40); c.fillStyle = '#111'; c.font = 'bold 14px Arial'; c.fillText('GARY', 50, 46); c.font = '11px Arial'; c.fillText('ALL ACCESS*', 50, 62); }) }));
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 4, 20), M(0xb71c1c)); strap.rotation.x = Math.PI / 2; strap.position.set(0, 0, -0.2);
+    keycardMesh.add(card, strap); keycardMesh.position.set(KEYCARD_SPOT.x, 1.17, KEYCARD_SPOT.z - 0.1); scene.add(keycardMesh);
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), new THREE.MeshBasicMaterial({ color: 0x2a8a3a, transparent: true, opacity: 0.25 })); pad.rotation.x = -Math.PI / 2; pad.position.set(KEYCARD_SPOT.x, 1.165, KEYCARD_SPOT.z - 0.1); scene.add(pad);
+    const sec = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.8), new THREE.MeshBasicMaterial({ map: labelTex('SECURITY · SIGN IN HERE', '#1d3557', '#f4ecd8', 512, 100, 'bold 42px Arial') })); sec.position.set(84.5, 3.6, L.z0 + 0.03); scene.add(sec);
+    // the Channel 5 wall
+    const logo = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.2), new THREE.MeshBasicMaterial({ map: canvasTex(512, 224, (c, w, h) => {
+      c.fillStyle = '#b71c1c'; c.fillRect(0, 0, w, h); c.fillStyle = '#f4ecd8'; c.beginPath(); c.arc(100, h / 2, 80, 0, 7); c.fill(); c.fillStyle = '#b71c1c'; c.font = 'bold 120px Arial Black, Arial'; c.textAlign = 'center'; c.fillText('5', 100, h / 2 + 42);
+      c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = 'bold 52px Arial Black, Arial'; c.fillText('CHANNEL 5', 200, 100); c.font = 'bold 22px Arial'; c.fillText('Lake Pinecone\'s Most Watched*', 204, 140); c.font = '14px Arial'; c.fillText('*on Tuesdays', 204, 170);
+    }) })); logo.rotation.y = -Math.PI / 2; logo.position.set(L.x1 - 0.03, 3.4, 16.5); scene.add(logo);
+    // the front doors (glass, locked after hours)
+    for (const dzz of [-1, 1]) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.9), new THREE.MeshPhongMaterial({ color: 0x9fc8e0, transparent: true, opacity: 0.45, shininess: 100 })); gl.rotation.y = -Math.PI / 2; gl.position.set(L.x1 - 0.04, 1.5, 10.5 + dzz); scene.add(gl); }
+    box2(L.x1 - 0.06, 1.5, 10.5, 0.08, 3.0, 0.1, 0x333333); box2(L.x1 - 0.06, 3.02, 10.5, 0.1, 0.08, 4, 0x333333);
+    const ext = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.28), new THREE.MeshBasicMaterial({ map: labelTex('EXIT', '#2a8a3a', '#fff', 128, 44, 'bold 32px Arial') })); ext.rotation.y = -Math.PI / 2; ext.position.set(L.x1 - 0.05, 3.4, 10.5); scene.add(ext);
+    rug(80.5, 12.5, 5, 5.5, 0x5a2e2e);
+    couch(80.5, 15.2, Math.PI, 0x2b3a55); couch(80.5, 9.6, 0, 0x2b3a55);
+    box2(80.5, 0.22, 12.4, 1.3, 0.44, 0.8, 0x6b4a2e); block(80.5, 12.4, 0.65, 0.4);
+    for (let k = 0; k < 4; k++) box2(80.1 + k * 0.25, 0.46, 12.3 + rand(-0.2, 0.2), 0.2, 0.02, 0.28, pick([0xd8202a, 0x1d3557, 0xf4ecd8, 0xd4a017]), rand(-0.4, 0.4));
+    plant(L.x0 + 0.6, L.z0 + 0.6, 1.3); plant(L.x1 - 0.6, L.z0 + 0.6, 1.3); plant(L.x1 - 0.6, L.z1 - 0.6, 1.3); cooler(77.5, L.z0 + 0.4);
+    // the trophy case
+    box2(L.x1 - 0.45, 0.5, 18.9, 0.7, 1.0, 1.8, 0x6b4a2e); block(L.x1 - 0.45, 18.9, 0.4, 0.95);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 1.8), new THREE.MeshPhongMaterial({ color: 0xcfe4ee, transparent: true, opacity: 0.25, shininess: 120, depthWrite: false })); glass.position.set(L.x1 - 0.45, 1.55, 18.9); scene.add(glass);
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.8, roughness: 0.3 });
+    for (const dz2 of [-0.55, 0, 0.55]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.05, 0.22, 12), gold); cup.position.set(L.x1 - 0.45, 1.3, 18.9 + dz2); scene.add(cup); const st2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.14), M(0x222222)); st2.position.set(L.x1 - 0.45, 1.05, 18.9 + dz2); scene.add(st2); }
+    const pr = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), new THREE.MeshBasicMaterial({ map: labelTex('PRANK SUPPLIES · FOR CREW MORALE', '#ffd23f', '#111', 512, 96, 'bold 34px Arial') })); pr.rotation.y = Math.PI; pr.position.set(78, 3.1, L.z1 - 0.03); scene.add(pr);
+    for (const [x, k] of [[74.2, 0], [L.x0 + 0.02, 1]]) { if (k) poster('prop1', x, 2.4, 4.2, Math.PI / 2, 1.1); else poster('prop0', 74.6, 2.4, L.z0 + 0.02, 0, 1.1); }
+    poster('prop4', L.x1 - 0.02, 2.4, 4, -Math.PI / 2, 1.1); poster('prop9', 87.4, 2.4, L.z0 + 0.02, 0, 0.9);
+  }
+  // ---------- company propaganda all over the hallway and the rooms ----------
+  {
+    let k = 2;
+    for (let x = CORR.x0 + 13.5; x < CORR.x1 - 3; x += 11) {
+      if (!STAGES.some(st => Math.abs(x - st.cx) < 7.2)) poster('prop' + (k++), x, 2.3, CORR.z0 + 0.22, 0, 1.05);
+      if (![NEWS.door, RATE.door, CTRL.door, (IHALL.x0 + IHALL.x1) / 2].some(d => Math.abs(x - d) < 4.6)) poster('prop' + (k++), x, 2.3, CORR.z1 - 0.22, Math.PI, 1.05);
+    }
+    poster('prop3', NEWS.x1 - 0.02, 2.4, 15.5, -Math.PI / 2, 0.9);
+    poster('prop1', RATE.x0 + 0.02, 2.4, 22.2, Math.PI / 2, 1.0); poster('prop5', (RATE.x0 + RATE.x1) / 2 + 5.5, 2.4, SOUTH.z1 - 0.02, Math.PI, 1.0);
+    poster('prop7', CTRL.x0 + 0.02, 2.4, 20, Math.PI / 2, 1.0); poster('prop2', CTRL.x1 - 0.02, 2.4, 15.2, -Math.PI / 2, 0.9);
+    for (const S of SEATS) poster('prop6', S.room.x0 + 4.5, 2.5, S.room === IROOMS[0] ? S.room.z1 - 0.02 : S.room.z0 + 0.02, S.room === IROOMS[0] ? Math.PI : 0, 0.8);
+    for (const st of STAGES) { poster('prop4', st.wx + 0.06, 3.2, -2.3, Math.PI / 2, 1.2); poster('prop8', st.room.x1 - 0.5, 3.2, -26, -Math.PI / 2, 1.2); }
   }
 
   // ---------- RATINGS ROOM ----------
@@ -2097,6 +2359,20 @@ function dressBuilding(m) {
   // some clients are played by the business man model
   drawJobBoards();
 }
+const bizmen = [];
+const qTmp = new THREE.Quaternion(), X_AXIS = new THREE.Vector3(1, 0, 0);
+function walkBiz(P, dt) {
+  const B = P.bones;
+  for (const k in B) if (B[k] && P.base[k]) B[k].quaternion.copy(P.base[k]);    // undo last frame's swing
+  P.mixer.update(dt);
+  for (const k in B) if (B[k]) P.base[k] = B[k].quaternion.clone();
+  const sL = P.legL.rotation.x, sR = P.legR.rotation.x, aL = P.armL.rotation.x, aR = P.armR.rotation.x;
+  const turn = (b, a) => { if (b && a) b.quaternion.multiply(qTmp.setFromAxisAngle(X_AXIS, a)); };
+  turn(B.upL, -sL * BIZ_LEG); turn(B.upR, -sR * BIZ_LEG);
+  turn(B.kneeL, Math.max(0, sL) * BIZ_KNEE); turn(B.kneeR, Math.max(0, sR) * BIZ_KNEE);
+  turn(B.armL, aL * BIZ_ARM); turn(B.armR, aR * BIZ_ARM);
+}
+let BIZ_LEG = 1, BIZ_KNEE = 1.3, BIZ_ARM = 0.7;
 function makeBusinessman() {
   const g = THREE.SkeletonUtils.clone(PREFAB.businessman);
   shadows(g); g.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
@@ -2104,10 +2380,15 @@ function makeBusinessman() {
   if (PREFAB.businessmanClip) mixer.clipAction(PREFAB.businessmanClip).play();
   clientMixers.push(mixer);
   const dummy = () => new THREE.Object3D();
-  return { g, head: dummy(), armL: dummy(), armR: dummy(), legL: dummy(), legR: dummy(), mouth: dummy(), suitModel: true };
+  // the walk: the code that moves people sets legL / armL ... rotation.x; we turn those into bone swings on top of his idle
+  const bone = n => { let b = null; g.traverse(o => { if (!b && o.isBone && o.name.replace(/[^A-Za-z]/g, '').replace(/^mixamorig/, '').startsWith(n)) b = o; }); return b; };
+  const bones = { upL: bone('LeftUpLeg'), upR: bone('RightUpLeg'), kneeL: bone('LeftLeg'), kneeR: bone('RightLeg'), armL: bone('LeftArm'), armR: bone('RightArm') };
+  const P = { g, head: dummy(), armL: dummy(), armR: dummy(), legL: dummy(), legR: dummy(), mouth: dummy(), suitModel: true, mixer, bones, base: {} };
+  bizmen.push(P);
+  return P;
 }
 function updateDressing(dt) {
-  for (const mx of clientMixers) mx.update(dt);
+  for (const P of bizmen) if (P.g.parent) walkBiz(P, dt);
   const on = game.state === 'anchor';
   for (const mt of onAirMats) mt.emissiveIntensity = on ? 2.2 : 0.15;
   if (onAirLight) onAirLight.intensity = on ? 1.4 : 0;
@@ -2141,9 +2422,17 @@ const PROPS = {
   coral: { name: 'coral', price: 0, build: buildCoral, reach: 2.2, sample: 0.4, size: 1.2, icon: '🪸' },
   chest: { name: 'treasure chest', price: 0, build: buildChest, reach: 2.2, sample: 0.4, size: 1, icon: '💰' },
   moonrock: { name: 'moon rock', price: 0, build: buildMoonRock, reach: 2.6, sample: 0.4, size: 1.2, icon: '🌑', obstacle: { type: 'trunk', r: 0.9, h: 0.8 } },
+  banana: { name: 'banana peel', price: 0, build: buildBanana, reach: 1.4, sample: 1, size: 1, icon: '🍌', flat: true },
+  whoopee: { name: 'whoopee cushion', price: 0, build: buildWhoopee, reach: 1.4, sample: 1, size: 1, icon: '💨', flat: true },
+  chicken: { name: 'rubber chicken', price: 0, build: buildChicken, reach: 1.6, sample: 0.8, size: 1, icon: '🐔' },
+  cutout: { name: 'cardboard Gary', price: 0, build: buildCutout, reach: 1.8, sample: 0.3, size: 1, icon: '🧍' },
+  airhorn: { name: 'air horn', price: 0, build: buildAirhorn, reach: 1.4, sample: 1, size: 1, icon: '📯' },
   boots: { name: 'Bigfoot footprint boots', price: 80, build: buildBoots, wear: true, sample: 0.8 , size: 1, icon: '👣' },
 };
-const unlocked = new Set(Object.keys(PROPS));   // everything unlocked for now (was: only the free props)
+// prices (the basics are free; the rest you buy with job money)
+Object.entries({ fog: 300, rock: 200, log: 200, flood: 600, speaker: 600, evidence: 500, boots: 500, ufo: 900, eyes: 400, lander: 1500, dock: 500, boat: 700,
+  seaweed: 150, coral: 250, chest: 400, moonrock: 200, banana: 150, whoopee: 150, chicken: 200, cutout: 400, airhorn: 300 }).forEach(([k, v]) => { if (PROPS[k]) PROPS[k].price = v; });
+const unlocked = new Set(Object.keys(PROPS).filter(k => !PROPS[k].price));
 const placed = [];            // props standing in the warehouse
 let held = null, heldTurn = 0, stampsOn = false, money = 0;
 
@@ -2460,6 +2749,7 @@ function buildStageShelves() {
     makeShelf(st.props, st.cx - 21, CORR.z0 - 0.9, 1.9, CORR.z0 - 0.2);
     makeShelf(GEAR, st.cx + 7, CORR.z0 - 0.9, 2.0, CORR.z0 - 0.2);
   }
+  makeShelf(['banana', 'whoopee', 'chicken', 'cutout', 'airhorn'], 74.2, LOBBY.z1 - 0.9, 1.9, LOBBY.z1);
 }
 function drawShelfTags() {
   for (const s of shelfSpots) {
@@ -2803,6 +3093,14 @@ function judgeFrame() {
     if (d < 9 && !inFog(it.g.position) && ctl.haze < 0.4 && tod !== 2) fr.ufoLine = true;
   }
   for (const it of placedOf('eyes')) if (inPicture(it.eyes.getWorldPosition(V3())) !== null) fr.eyes = true;
+  for (const it of placedOf('chicken')) if (inPicture(it.g.position.clone().setY(it.g.position.y + 0.3)) !== null) fr.chicken = true;
+  for (const it of placedOf('cutout')) if (inPicture(it.g.position.clone().setY(it.g.position.y + 1.3)) !== null) fr.cutout = true;
+  if (prankNoiseT > 0 && recording) fr.noise = true;
+  if (fr.chicken || fr.cutout || fr.noise) {
+    fr.q = 0; fr.score = 0;
+    fr.hint = fr.noise ? (prankNoiseKind === 'horn' ? '📯 An AIR HORN went off! Take ruined.' : '💨 Someone sat on a whoopee cushion. Take ruined.') : fr.chicken ? '🐔 There is a rubber chicken in the shot!' : '🧍 A cardboard Gary is photobombing the shot!';
+    return fr;
+  }
   if (fr.ufoLine) { fr.hint = '🎣 You can see the UFO\'s fishing line! (further away, or fog / night)'; }
   else if (fr.ufo && !fr.in) fr.hint = ufoFlyT > 0 ? '🛸 UFO flying by!' : '🛸 A UFO in the sky...';
   return fr;
@@ -3000,13 +3298,13 @@ function makeOffer(c) {
   if (t === 2 && owns('flood') && !c.forceShots) shots.push('night');
   if (t === 1 && Math.random() < 0.5) shots.push('dusk');
   while (shots.length < 2) { const id = pick(pool.length > shots.length ? pool : fallback); if (!shots.includes(id)) shots.push(id); }
-  return { client: c, tod: t, shots, pay: c.pay, asked: {}, pushed: 0, tape: null, monster: c.monster || 'bigfoot' };
+  return { client: c, tod: t, shots, pay: c.pay * 6, asked: {}, pushed: 0, tape: null, monster: c.monster || 'bigfoot' };
 }
 let activeSeat = 0;   // which interview room you're talking in
 function refillSeats() { SEATS.forEach((S, i) => { if (!S.offer) nextClient(i); else S.person.g.visible = true; }); }
 function nextClient(i = activeSeat) {
   const S = SEATS[i];
-  if (!clientQueue.length) { clientQueue = CLIENTS.slice().sort(() => Math.random() - 0.5); if (!nextClient.started) { nextClient.started = true; const g = clientQueue.findIndex(c => c.monster === 'astronaut'); clientQueue.unshift(clientQueue.splice(g, 1)[0]); } }
+  if (!clientQueue.length) { clientQueue = CLIENTS.slice().sort(() => Math.random() - 0.5); if (!nextClient.started) { nextClient.started = true; const g = clientQueue.findIndex(c => !c.monster); /* the first job is a Bigfoot one: Stage A is the one you own */ clientQueue.unshift(clientQueue.splice(g, 1)[0]); } }
   // (never the same client in both rooms)
   const busy = SEATS.filter(x => x !== S && x.offer).map(x => x.offer.client).concat(job ? [job.client] : []);
   for (let k = 0; k < CLIENTS.length && busy.includes(clientQueue[0]); k++) clientQueue.push(clientQueue.shift());
@@ -3017,7 +3315,7 @@ function nextClient(i = activeSeat) {
   S.person = makePerson(c.look); scene.add(S.person.g);
   S.person.g.position.copy(S.client); S.person.g.rotation.y = -Math.PI / 2;   // facing the door
   if (!S.person.suitModel) sit(S.person, 0.05); else S.person.g.position.x -= 0.25;   // (the business man stands, in front of the chair)
-  S.person.armL.rotation.x = S.person.armR.rotation.x = -0.8;
+  if (!S.person.suitModel) S.person.armL.rotation.x = S.person.armR.rotation.x = -0.8;
 }
 let clientPerson = null;
 const interview = { log: [] };
@@ -3278,7 +3576,8 @@ function openReview(idx) {
 }
 // ---------- the editing station (ratings room): trim a tape, cut out the bad bits, add a look ----------
 let editor = null;
-function badFrame(f) { return f.zip || f.crash || f.crew || f.ufoLine || f.dark; }
+const VALUE_X = 6;   // footage value -> dollars
+function badFrame(f) { return f.zip || f.crash || f.crew || f.ufoLine || f.dark || f.chicken || f.cutout || f.noise; }
 function buildEdit() {
   const E = editor, src = E.src, i0 = Math.floor(E.inT * FPS), i1 = Math.max(i0 + 1, Math.floor(E.outT * FPS));
   let frames = src.frames.slice(i0, i1);
@@ -3355,6 +3654,7 @@ function interactables() {
   const list = [];
   if (!held) {
     for (const it of placed) {
+      if (it.kind === 'airhorn' && !(it.cool > 0)) { list.push({ p: it.g.position.clone().setY(it.g.position.y + 0.4), label: 'BLAST the air horn', act: () => blastHorn(it) }); continue; }
       const p = it.g.position.clone(); p.y = it.def.flat ? 0.1 : it.kind === 'tree' ? 1.5 : it.kind === 'backdrop' ? 1.8 : 0.6;
       list.push({ p, label: 'pick up the ' + it.def.name, act: () => liftProp(it), far: it.kind === 'backdrop' || it.def.flat ? 4 : 3 });
     }
@@ -3371,6 +3671,12 @@ function interactables() {
     }
   }
   for (const r of racks) list.push({ p: r.position.clone().setY(1.4), label: 'pick a costume', act: openRack });
+  for (const st of STAGES) {
+    const d = st.door;
+    list.push({ p: d.reader, label: st.owned ? (keycard ? 'swipe your keycard (Stage ' + st.id + ')' : 'swipe a keycard (you have none)') : 'unlock Stage ' + st.id + ' · ' + st.theme + ' ($' + st.price.toLocaleString() + ')', act: () => swipeCard(st), far: 2.6 });
+    if (st.owned) list.push({ p: d.exit, label: 'open the door', act: () => openDoor(st), far: 2.6 });
+  }
+  if (!keycard) list.push({ p: KEYCARD_SPOT, label: 'take your keycard', act: () => { keycard = true; if (keycardMesh) keycardMesh.visible = false; updateMoney(); sfx.click(); toast('🪪 Got your keycard. It opens every stage you own.', 3); }, far: 3 });
   for (const st of STAGES) {
     list.push({ p: st.panel, label: 'choose the set base (now: ' + st.base.name + ')', act: () => openSetChooser(st) });
     list.push({ p: st.switch, label: 'switch the set lights (now: ' + TODS[tod].name + ')', act: () => { setTOD((tod + 1) % 3); netSend({ type: 'tod', i: tod }); sfx.click(); toast('💡 Set lights: ' + TODS[tod].name); } });
@@ -3425,7 +3731,7 @@ function openMenu(html) {
   $('screen').style.display = 'flex';
 }
 function closeMenu() { $('screen').style.display = 'none'; game.state = 'play'; lockMouse(); }
-function updateMoney() { $('money').textContent = '$' + money; }
+function updateMoney() { $('money').textContent = '$' + money.toLocaleString() + (keycard ? ' · 🪪' : ''); }
 
 // ---------- going on air ----------
 const PROMPTS = [
@@ -3497,7 +3803,7 @@ function updateAnchor(dt) {
 }
 function endBroadcast() {
   const r = job.tape.rating;
-  const base = r.value + r.reqs.length * job.pay;
+  const base = r.value * VALUE_X + r.reqs.length * job.pay;
   const pay = Math.round(base * anchor.mult);
   money += pay; updateMoney(); sfx.cash();
   $('air').style.display = 'none';
@@ -3593,10 +3899,14 @@ function onNetMsg(m, c) {
       setTOD(m.tod);
       if (m.ctl) Object.assign(ctl, m.ctl);
       for (const p of m.props) netAddProp(p);
+      if (m.owned) m.owned.forEach((o, i) => { if (o && !STAGES[i].owned) { STAGES[i].owned = true; drawDoorSign(STAGES[i]); } });
       break;
     case 'prop': if (m.op === 'add') netAddProp(m); else netDelProp(m.nid); break;
     case 'base': buildSetBase(STAGES[m.stage], SET_BASES[m.idx]); toast('🎬 ' + (m.name || 'Someone') + ' changed Stage ' + STAGES[m.stage].id + ' to ' + SET_BASES[m.idx].name, 2.5); break;
     case 'tod': setTOD(m.i); break;
+    case 'door': openDoor(STAGES[m.stage], true); break;
+    case 'stage': { const st = STAGES[m.stage]; if (!st.owned) { st.owned = true; drawDoorSign(st); toast('🔓 Your crew unlocked Stage ' + st.id + '!', 2.5); } break; }
+    case 'prank': applyPrank(m, true); break;
     case 'board': { const st = STAGES[m.stage], im = new Image(); im.onload = () => { const c = st.ink.getContext('2d'); c.clearRect(0, 0, 512, 268); c.drawImage(im, 0, 0); composeBoard(st); }; im.src = m.img; break; }
     case 'howl': sfx.howl(); howlFlag = true; for (const s of placedOf('speaker')) popup('AWOOOOOO', s.g.position, '#cfe'); break;
     case 'ctl': applyCtl(m, true); break;
@@ -3604,7 +3914,7 @@ function onNetMsg(m, c) {
   }
 }
 function worldSnapshot() {
-  return { type: 'world', from: net.id, bases: STAGES.map(st => SET_BASES.indexOf(st.base)), tod, ctl: { haze: ctl.haze, rain: ctl.rain, wind: ctl.wind, flicker: ctl.flicker, fuse: ctl.fuse },
+  return { type: 'world', from: net.id, bases: STAGES.map(st => SET_BASES.indexOf(st.base)), owned: STAGES.map(st => st.owned), tod, ctl: { haze: ctl.haze, rain: ctl.rain, wind: ctl.wind, flicker: ctl.flicker, fuse: ctl.fuse },
     props: placed.filter(it => it.nid).map(propMsg) };
 }
 function propMsg(it) {
@@ -3917,8 +4227,9 @@ const game = {
     $('screen').style.display = 'none';
     this.state = 'play';
     lockMouse();
+    cam.yaw = 0; cam.pitch = 0.05;
     updateMoney(); drawJob();
-    toast("Welcome to Channel 5 Studios! Someone's waiting at the INTERVIEWS desk (E).", 4.5);
+    toast("Welcome to Channel 5 Studios! Grab your keycard at the SECURITY desk (E), then find a client in the INTERVIEWS rooms.", 5);
   },
 };
 function localStorageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -4023,6 +4334,7 @@ function step(dt) {
   updateFlags(game.time);
   updateFx(dt, game.time);
   updateDressing(dt);
+  updateDoors(dt); updatePranks(dt);
   drawJobBoards();
   updateCtl(dt);
   updateWind(game.time);
