@@ -458,7 +458,7 @@ function openDoor(st, fromNet) {
 function swipeCard(st) {
   if (!st.owned) {
     if (money < st.price) { sfx.bad(); toast('🔒 Stage ' + st.id + ' costs $' + st.price.toLocaleString() + ' to unlock. You have $' + money.toLocaleString() + '.', 3); return; }
-    money -= st.price; st.owned = true; updateMoney(); sfx.cash(); drawDoorSign(st);
+    addMoney(-st.price, 'unlocked Stage ' + st.id); st.owned = true; sfx.cash(); drawDoorSign(st);
     netSend({ type: 'stage', stage: STAGES.indexOf(st) });
     toast('🔓 Stage ' + st.id + ' (' + st.theme + ') is yours! Swipe your keycard to go in.', 3.5);
     return;
@@ -612,11 +612,12 @@ function addRatings(viewers, monster) {
   let note = '';
   if (ratings.shows >= SHOWS_PER_WEEK) {
     const won = ratings.mine > ratings.rival, bonus = 1000 + ratings.week * 500;
-    if (won) { money += bonus; updateMoney(); note = '<p style="font-size:20px">🏆 <b>You won week ' + ratings.week + '!</b> ' + ratings.mine.toLocaleString() + ' vs Action News 7\'s ' + ratings.rival.toLocaleString() + '. Barb gives you a <b>$' + bonus + '</b> bonus.</p>'; }
+    if (won) { addMoney(bonus, 'the weekly ratings bonus'); note = '<p style="font-size:20px">🏆 <b>You won week ' + ratings.week + '!</b> ' + ratings.mine.toLocaleString() + ' vs Action News 7\'s ' + ratings.rival.toLocaleString() + '. Barb gives you a <b>$' + bonus + '</b> bonus.</p>'; }
     else note = '<p style="font-size:20px">📉 <b>Action News 7 won week ' + ratings.week + '</b> (' + ratings.rival.toLocaleString() + ' vs your ' + ratings.mine.toLocaleString() + '). Barb is not happy.</p>';
     ratings.week++; ratings.shows = 0; ratings.mine = 0; ratings.rival = rivalForWeek(ratings.week);
   } else note = '<p>This week so far: <b>' + ratings.mine.toLocaleString() + '</b> viewers vs Action News 7\'s <b>' + ratings.rival.toLocaleString() + '</b> (' + (SHOWS_PER_WEEK - ratings.shows) + ' show' + (SHOWS_PER_WEEK - ratings.shows > 1 ? 's' : '') + ' left).</p>';
   drawRatingsBoard();
+  if (!addRatings.fromNet) netSend({ type: 'ratings', r: JSON.parse(JSON.stringify(ratings)) });
   return note;
 }
 function openRatings() {
@@ -3070,14 +3071,14 @@ function studioShowing(c) {
 function intruderInShot(S) {
   const c = tripod.cam;
   for (const o of [player, ...remotes.values()]) {
-    if (o === S) { if (o.flat || o.air && o.pos.y - groundY(o.pos.x, o.pos.z) > 2) return { crash: true, name: o === player ? 'You' : o.name }; continue; }
+    if (o === S) { if (o.flat > 0) return { crash: true, name: o === player ? 'You' : o.name }; continue; }   // the monster jumping is part of the act
     const v = V3(o.pos.x, o.pos.y + 1.1, o.pos.z);
     if (v.distanceTo(c.position) > 45) continue;
     if (v.clone().applyMatrix4(c.matrixWorldInverse).z > 0) continue;
     const sp = v.clone().project(c);
     if (Math.abs(sp.x) > 0.95 || Math.abs(sp.y) > 1.0) continue;
     if (blocked(c.position.x, c.position.y, c.position.z, v.x, v.y, v.z) || terrainBlocks(c.position, v.x, v.y, v.z)) continue;
-    const falling = o.flat || (o.air && o.pos.y - floorAt(o.pos.x, o.pos.z, 0) > 2);
+    const falling = o.flat > 0 || (o.air && o.pos.y - floorAt(o.pos.x, o.pos.z, 0) > 2 && !stageIsTank(o.pos.x, o.pos.z));
     if (falling) return { crash: true, name: o === player ? 'You' : o.name };
     if (!o.costume) return { crew: true, name: o === player ? 'You' : o.name };
   }
@@ -3160,7 +3161,7 @@ function judgeFrame0() {
   const intr = intruderInShot(S);
   if (intr) {
     q = 0;
-    if (intr.crash) { fr.crash = true; fr.hint = '💥 ' + intr.name + ' just fell out of the sky into the shot!'; }
+    if (intr.crash) { fr.crash = true; fr.hint = '💥 ' + intr.name + (intr.name === 'You' ? ' fell over' : ' fell') + ' in the shot!'; }
     else { fr.crew = true; fr.hint = '🙋 ' + intr.name + (intr.name === 'You' ? ' are' : ' is') + ' standing in the shot!'; }
   }
   fr.q = q;
@@ -3694,7 +3695,7 @@ function interactables() {
 function buy(kind) {
   const def = PROPS[kind];
   if (money < def.price) { toast('🔒 The ' + def.name + ' costs $' + def.price + ' - finish a job first'); sfx.bad(); return; }
-  money -= def.price; unlocked.add(kind); updateMoney(); sfx.cash(); toast('Bought: ' + def.name + '!');
+  addMoney(-def.price, 'bought the ' + def.name); unlocked.add(kind); netSend({ type: 'unlock', kind }); sfx.cash(); toast('Bought: ' + def.name + '! (the whole crew can use it)');
 }
 let focus = null;
 function findFocus() {
@@ -3731,6 +3732,11 @@ function openMenu(html) {
   $('screen').style.display = 'flex';
 }
 function closeMenu() { $('screen').style.display = 'none'; game.state = 'play'; lockMouse(); }
+// the crew shares one bank account: every change goes to everyone
+function addMoney(d, why) {
+  money += d; updateMoney();
+  netSend({ type: 'money', d, why: why || '', name: net.name });
+}
 function updateMoney() { $('money').textContent = '$' + money.toLocaleString() + (keycard ? ' · 🪪' : ''); }
 
 // ---------- going on air ----------
@@ -3805,7 +3811,7 @@ function endBroadcast() {
   const r = job.tape.rating;
   const base = r.value * VALUE_X + r.reqs.length * job.pay;
   const pay = Math.round(base * anchor.mult);
-  money += pay; updateMoney(); sfx.cash();
+  addMoney(pay, 'the news broadcast'); sfx.cash();
   $('air').style.display = 'none';
   endReplay(anchor.saved);
   anchor.gary.g.visible = false;
@@ -3899,11 +3905,17 @@ function onNetMsg(m, c) {
       setTOD(m.tod);
       if (m.ctl) Object.assign(ctl, m.ctl);
       for (const p of m.props) netAddProp(p);
+      if (m.money !== undefined) { money = m.money; updateMoney(); }
+      if (m.unlocked) for (const k of m.unlocked) unlocked.add(k);
+      if (m.ratings) { Object.assign(ratings, m.ratings); drawRatingsBoard(); }
       if (m.owned) m.owned.forEach((o, i) => { if (o && !STAGES[i].owned) { STAGES[i].owned = true; drawDoorSign(STAGES[i]); } });
       break;
     case 'prop': if (m.op === 'add') netAddProp(m); else netDelProp(m.nid); break;
     case 'base': buildSetBase(STAGES[m.stage], SET_BASES[m.idx]); toast('🎬 ' + (m.name || 'Someone') + ' changed Stage ' + STAGES[m.stage].id + ' to ' + SET_BASES[m.idx].name, 2.5); break;
     case 'tod': setTOD(m.i); break;
+    case 'money': money += m.d; updateMoney(); if (m.why) toast('💰 ' + (m.name || 'Your crew') + ': ' + (m.d >= 0 ? '+$' : '-$') + Math.abs(m.d).toLocaleString() + ' (' + m.why + ')', 2.5); break;
+    case 'unlock': unlocked.add(m.kind); break;
+    case 'ratings': Object.assign(ratings, m.r); drawRatingsBoard(); break;
     case 'door': openDoor(STAGES[m.stage], true); break;
     case 'stage': { const st = STAGES[m.stage]; if (!st.owned) { st.owned = true; drawDoorSign(st); toast('🔓 Your crew unlocked Stage ' + st.id + '!', 2.5); } break; }
     case 'prank': applyPrank(m, true); break;
@@ -3914,7 +3926,7 @@ function onNetMsg(m, c) {
   }
 }
 function worldSnapshot() {
-  return { type: 'world', from: net.id, bases: STAGES.map(st => SET_BASES.indexOf(st.base)), owned: STAGES.map(st => st.owned), tod, ctl: { haze: ctl.haze, rain: ctl.rain, wind: ctl.wind, flicker: ctl.flicker, fuse: ctl.fuse },
+  return { type: 'world', from: net.id, bases: STAGES.map(st => SET_BASES.indexOf(st.base)), owned: STAGES.map(st => st.owned), money, unlocked: [...unlocked], ratings, tod, ctl: { haze: ctl.haze, rain: ctl.rain, wind: ctl.wind, flicker: ctl.flicker, fuse: ctl.fuse },
     props: placed.filter(it => it.nid).map(propMsg) };
 }
 function propMsg(it) {

@@ -32,7 +32,7 @@ Interview rooms are small offices (filing cabinets, a binder shelf, water cooler
 Newest assets: Table Bancada (anchor desk, its branding swapped for Channel 5), Worn Overlead light, Monitor Old Worn-out (director carts, desks), TV CCTV Monitor (control room wall).
 
 Lobby and security: you start in the lobby at the east end of the hallway. Take your keycard from the SECURITY desk. Every stage has big sliding security doors with a keycard reader. Stage A is yours from the start; Stage B ($3,000) and Stage C ($5,000) you unlock at their readers. Inside, the green EXIT button opens the door.
-Money: the basic props are free; the rest you buy at the shelves. Jobs pay 6x what they used to.
+Money: the basic props are free; the rest you buy at the shelves. Jobs pay 6x what they used to. In co-op the crew shares one bank account: money, bought props, unlocked stages and the ratings race are the same for everyone.
 Pranks (the lobby's PRANK SUPPLIES shelf): a banana peel trips whoever steps on it, a whoopee cushion and an air horn ruin any take recording nearby (the horn also makes suited players jump), and a rubber chicken or a cardboard Gary ruins every frame it's in.
 The roof trusses sit 2 m higher (stage rooms are 14 m), so you no longer walk through them on the catwalks. Company propaganda posters hang in the hallway and the rooms. The Business Man swings his legs and arms when he walks (bone swings on top of his idle animation).
 
