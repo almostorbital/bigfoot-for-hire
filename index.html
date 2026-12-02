@@ -8,6 +8,9 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Trebuchet MS", Arial, sans-serif; }
   canvas { display: block; touch-action: none; }
   /* ---------- touch controls (phones and tablets) ---------- */
+  body.touch, body.touch canvas, #touch { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body.touch input, body.touch textarea { -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+  body.touch .card, body.touch #ctlRight, body.touch #rpanel { touch-action: pan-y; }
   #touch { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5; user-select: none; -webkit-user-select: none; }
   body.touch #touch.on { display: block; }
   body.touch #keys { display: none; }
@@ -25,7 +28,7 @@
   .tb.rec { background: #c22c; }
   .ts { height: 34px; padding: 0 10px; border-radius: 17px; border: 1px solid #ffffff55; background: #00000077; color: #fff; font: bold 12px "Trebuchet MS", Arial, sans-serif; display: flex; align-items: center; touch-action: none; }
   #rotate { display: none; position: fixed; inset: 0; z-index: 50; background: #000e; color: #fff; font: bold 20px "Trebuchet MS", Arial, sans-serif; align-items: center; justify-content: center; text-align: center; padding: 20px; }
-  @media (orientation: portrait) { body.touch #rotate { display: flex; } }
+  @media (orientation: portrait) { body.touch .tb { width: 50px; height: 50px; font-size: 11px; } body.touch #tbtns { grid-template-columns: repeat(3, 50px); gap: 6px; } body.touch #joy { width: 112px; height: 112px; } body.touch #joyKnob { left: 31px; top: 31px; } body.touch #tbtns2 { top: auto; bottom: calc(196px + env(safe-area-inset-bottom)); max-width: 70vw; } body.touch #job { display: none; } }
   body.touch .card { padding: 16px 18px; max-height: 86vh; font-size: 15px; }
   body.touch #ctlMon { left: 8px; top: 8px; width: calc(52vw - 16px); }
   body.touch #ctlRight { right: 8px; top: 8px; bottom: 8px; width: calc(48vw - 16px); font-size: 13px; }
@@ -153,7 +156,7 @@
     <div class="tb" data-k="Space">JUMP</div><div class="tb big" data-k="KeyE">USE</div><div class="tb" data-k="pause">MENU</div>
   </div>
 </div>
-<div id="rotate">📱↻<br><br>Turn your phone sideways to play</div>
+
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -951,12 +954,26 @@ if (TOUCH) {
     e.preventDefault(); e.stopPropagation(); const k = b.dataset.hold; keys[k] = !keys[k]; b.classList.toggle('on', !!keys[k]);
     const other = k === 'KeyC' ? 'ShiftLeft' : 'KeyC'; if (keys[k] && keys[other]) { keys[other] = false; document.querySelector('[data-hold="' + other + '"]').classList.remove('on'); }
   }, { passive: false });
+  // no pinch / double-tap zoom, no long-press menu: those pushed the controls off screen or cancelled touches
+  for (const ev of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu']) document.addEventListener(ev, e => { if (!/INPUT|TEXTAREA/.test(e.target.tagName)) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1 || e.scale && e.scale !== 1) e.preventDefault(); }, { passive: false });
+  // if the browser drops a touch (app switch, notification, rotate), let go of everything
+  window.resetTouch = () => { endJoy(); for (const k in look) delete look[k]; };
+  document.addEventListener('visibilitychange', resetTouch); addEventListener('blur', resetTouch); addEventListener('orientationchange', resetTouch);
+  addEventListener('resize', () => { if (window.visualViewport && visualViewport.scale > 1.01) window.scrollTo(0, 0); });
   // go full screen on the first tap (hides the browser bars)
   const fs = () => { const d = document.documentElement; try { (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); } catch (e) {} if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); removeEventListener('touchend', fs); };
   addEventListener('touchend', fs);
 }
+let stuckT = 0, lastState = '';
 function updateTouchUI() {
   if (!TOUCH) return;
+  // a screen that closed without handing control back: give it back
+  const st = game.state;
+  const shown = st === 'menu' || st === 'pause' || st === 'title' ? $('screen').style.display !== 'none' : st === 'review' ? $('review').style.display !== 'none' : st === 'control' ? $('ctl').style.display !== 'none' : true;
+  stuckT = shown ? 0 : stuckT + 1 / 60;
+  if (stuckT > 0.5 && st !== 'title' && st !== 'loading') { game.state = 'play'; document.body.classList.remove('cine'); stuckT = 0; }
+  if (st !== lastState) { lastState = st; if (st !== 'play' && window.resetTouch) resetTouch(); }
   $('touch').classList.toggle('on', game.state === 'play');
   $('tbRec').classList.toggle('rec', !!recording);
 }
