@@ -2,10 +2,34 @@
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Bigfoot For Hire</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Trebuchet MS", Arial, sans-serif; }
-  canvas { display: block; }
+  canvas { display: block; touch-action: none; }
+  /* ---------- touch controls (phones and tablets) ---------- */
+  #touch { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5; user-select: none; -webkit-user-select: none; }
+  body.touch #touch.on { display: block; }
+  body.touch #keys { display: none; }
+  body.touch #job { width: min(260px, 46vw); font-size: 12px; top: 44px; }
+  body.touch #money { font-size: 22px; }
+  body.touch #toast { font-size: 17px; top: 22%; }
+  body.touch #prompt { font-size: 14px; top: 60%; }
+  #joy { position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; background: #0000004d; border: 3px solid #ffffffaa; pointer-events: auto; touch-action: none; }
+  #joyKnob { position: absolute; left: 41px; top: 41px; width: 50px; height: 50px; border-radius: 50%; background: #ffffff88; }
+  #tbtns { position: absolute; right: calc(12px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 58px); gap: 8px; pointer-events: auto; }
+  #tbtns2 { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 60vw; pointer-events: auto; }
+  .tb { width: 58px; height: 58px; border-radius: 50%; border: 2px solid #ffffff66; background: #00000066; color: #fff; font: bold 12px "Trebuchet MS", Arial, sans-serif; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; touch-action: none; }
+  .tb.big { background: #ffd23fcc; color: #111; border-color: #fff; }
+  .tb.on { background: #3fa9ffcc; }
+  .tb.rec { background: #c22c; }
+  .ts { height: 34px; padding: 0 10px; border-radius: 17px; border: 1px solid #ffffff55; background: #00000077; color: #fff; font: bold 12px "Trebuchet MS", Arial, sans-serif; display: flex; align-items: center; touch-action: none; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 50; background: #000e; color: #fff; font: bold 20px "Trebuchet MS", Arial, sans-serif; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+  @media (orientation: portrait) { body.touch #rotate { display: flex; } }
+  body.touch .card { padding: 16px 18px; max-height: 86vh; font-size: 15px; }
+  body.touch #ctlMon { left: 8px; top: 8px; width: calc(52vw - 16px); }
+  body.touch #ctlRight { right: 8px; top: 8px; bottom: 8px; width: calc(48vw - 16px); font-size: 13px; }
+  body.touch #prompter .opt { font-size: 14px; padding: 10px; }
   .hud { position: fixed; color: #fff; text-shadow: 0 2px 3px #000b; pointer-events: none; }
   body.cine .hud { display: none; }
   #money { top: 12px; left: 14px; font-size: 28px; font-weight: bold; }
@@ -117,6 +141,19 @@
   <div class="prompter" id="prompter"></div>
 </div>
 <div id="screen"><div class="card" id="card"></div></div>
+<div id="touch">
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="tbtns2">
+    <div class="ts" data-k="Digit1">ROAR</div><div class="ts" data-k="Digit2">BEAT</div><div class="ts" data-k="Digit3">LOOK</div><div class="ts" data-k="Digit4">EAT</div>
+    <div class="ts" data-k="KeyN">CAM</div><div class="ts" data-k="KeyV">VIEW</div><div class="ts" data-k="BracketLeft">ZOOM−</div><div class="ts" data-k="BracketRight">ZOOM+</div><div class="ts" data-k="KeyH">HOWL</div>
+  </div>
+  <div id="tbtns">
+    <div class="tb" data-k="KeyX">PUT<br>BACK</div><div class="tb" data-k="KeyR" id="tbRec">REC</div><div class="tb" data-k="turn">TURN</div>
+    <div class="tb" data-hold="KeyC" id="tbSneak">SNEAK</div><div class="tb" data-hold="ShiftLeft" id="tbRun">RUN</div><div class="tb" data-k="place">PLACE</div>
+    <div class="tb" data-k="Space">JUMP</div><div class="tb big" data-k="KeyE">USE</div><div class="tb" data-k="pause">MENU</div>
+  </div>
+</div>
+<div id="rotate">📱↻<br><br>Turn your phone sideways to play</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -878,6 +915,60 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 
+// ---------- touch: a joystick on the left, drag anywhere else to look, buttons on the right ----------
+const joy = { x: 0, y: 0, id: null };
+const TOUCH = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+function pressKey(code) { window.dispatchEvent(new KeyboardEvent('keydown', { code })); setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code })), 60); }
+if (TOUCH) {
+  document.body.classList.add('touch');
+  const pad = $('joy'), knob = $('joyKnob'), R0 = 66;
+  const setJoy = (t) => { const r = pad.getBoundingClientRect(); let dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy); if (d > R0) { dx *= R0 / d; dy *= R0 / d; } joy.x = dx / R0; joy.y = dy / R0; knob.style.left = (41 + dx) + 'px'; knob.style.top = (41 + dy) + 'px'; };
+  const endJoy = () => { joy.id = null; joy.x = joy.y = 0; knob.style.left = knob.style.top = '41px'; };
+  pad.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; joy.id = t.identifier; setJoy(t); }, { passive: false });
+  pad.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === joy.id) setJoy(t); }, { passive: false });
+  pad.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === joy.id) endJoy(); });
+  pad.addEventListener('touchcancel', endJoy);
+  // look: drag on the game view
+  const look = {};
+  renderer.domElement.addEventListener('touchstart', e => { if (game.state !== 'play') return; e.preventDefault(); for (const t of e.changedTouches) look[t.identifier] = [t.clientX, t.clientY]; }, { passive: false });
+  renderer.domElement.addEventListener('touchmove', e => {
+    if (game.state !== 'play') return; e.preventDefault();
+    for (const t of e.changedTouches) { const o = look[t.identifier]; if (!o) continue; cam.yaw -= (t.clientX - o[0]) * 0.006; cam.pitch = clamp(cam.pitch + (t.clientY - o[1]) * 0.006, -1.2, 1.2); look[t.identifier] = [t.clientX, t.clientY]; }
+  }, { passive: false });
+  const lookEnd = e => { for (const t of e.changedTouches) delete look[t.identifier]; };
+  renderer.domElement.addEventListener('touchend', lookEnd); renderer.domElement.addEventListener('touchcancel', lookEnd);
+  // buttons
+  for (const b of document.querySelectorAll('#touch [data-k]')) b.addEventListener('touchstart', e => {
+    e.preventDefault(); e.stopPropagation();
+    const k = b.dataset.k;
+    if (k === 'place') { if (game.state === 'play') placeHeld(); }
+    else if (k === 'turn') { if (held) heldTurn += Math.PI / 6; }
+    else if (k === 'pause') { if (game.state === 'play') openPause(); }
+    else pressKey(k);
+    b.style.transform = 'scale(0.9)'; setTimeout(() => b.style.transform = '', 120);
+  }, { passive: false });
+  for (const b of document.querySelectorAll('#touch [data-hold]')) b.addEventListener('touchstart', e => {   // sneak / run are toggles
+    e.preventDefault(); e.stopPropagation(); const k = b.dataset.hold; keys[k] = !keys[k]; b.classList.toggle('on', !!keys[k]);
+    const other = k === 'KeyC' ? 'ShiftLeft' : 'KeyC'; if (keys[k] && keys[other]) { keys[other] = false; document.querySelector('[data-hold="' + other + '"]').classList.remove('on'); }
+  }, { passive: false });
+  // go full screen on the first tap (hides the browser bars)
+  const fs = () => { const d = document.documentElement; try { (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); } catch (e) {} if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); removeEventListener('touchend', fs); };
+  addEventListener('touchend', fs);
+}
+function updateTouchUI() {
+  if (!TOUCH) return;
+  $('touch').classList.toggle('on', game.state === 'play');
+  $('tbRec').classList.toggle('rec', !!recording);
+}
+// the touch MENU button: the things the keyboard shows in the corner
+function openPause() {
+  if (document.exitPointerLock) document.exitPointerLock();
+  game.state = 'pause';
+  $('card').innerHTML = '<h1>Paused</h1><p>Left stick: walk (push all the way to run) · drag the screen: look · USE: talk, take, pick up · PLACE: put down what you carry · TURN: rotate it · REC: record · CAM: switch camera · VIEW: big viewfinder.</p><p>In the suit: ROAR, BEAT, LOOK, EAT, JUMP.</p><button id="resume">Back to the game</button>';
+  $('screen').style.display = 'flex';
+  $('resume').onclick = () => { $('screen').style.display = 'none'; game.state = 'play'; };
+}
+
 // ---------- people ----------
 const ANIMS = {
   idle: 'BigFoot_Idle', walk: 'B_Fast_Walk_F', run: 'F_Fast_Run',
@@ -1154,9 +1245,9 @@ const player = {
   },
   update(dt) {
     if (this.emoting) { this.emoteT += dt; if (this.emoteT > EMOTE_TIME[this.emoting]) this.emoting = null; }
-    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    const f = clamp((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - joy.y, -1, 1), s = clamp((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x, -1, 1);
     this.crouch = !!keys.KeyC || !!keys.ControlLeft;
-    this.running = !!(keys.ShiftLeft || keys.ShiftRight) && !this.crouch;
+    this.running = !!(keys.ShiftLeft || keys.ShiftRight || Math.hypot(joy.x, joy.y) > 0.95) && !this.crouch;
     this.moving = !!(f || s) && !this.emoting && !(this.flat > 0);
     if (this.flat > 0) this.flat -= dt;
     const gait = this.crouch ? 'sneak' : this.running ? 'run' : 'walk';
@@ -4346,7 +4437,7 @@ function step(dt) {
   updateFlags(game.time);
   updateFx(dt, game.time);
   updateDressing(dt);
-  updateDoors(dt); updatePranks(dt);
+  updateDoors(dt); updatePranks(dt); updateTouchUI();
   drawJobBoards();
   updateCtl(dt);
   updateWind(game.time);

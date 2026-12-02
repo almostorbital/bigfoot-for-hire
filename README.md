@@ -38,6 +38,8 @@ The roof trusses sit 2 m higher (stage rooms are 14 m), so you no longer walk th
 
 ## Play it
 
+On a phone or tablet: turn it sideways. Left stick walks (push all the way to run), drag the screen to look, the buttons on the right do the rest (USE, PLACE, JUMP, REC, MENU...).
+
 Online: https://almostorbital.github.io/bigfoot-for-hire/ (GitHub Pages). Locally: open index.html.
 
 ## Models
